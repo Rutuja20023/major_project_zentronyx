@@ -142,8 +142,8 @@ class SemgrepSASTModule(SecurityModule):
         secret_patterns = [
             (re.compile(r"(?i)(?:api[_-]?key|secret[_-]?key|aws[_-]?access|password|passwd|private[_-]?key)\s*=\s*['\"][A-Za-z0-9/\+=_\-]{16,}['\"]"),
              "Hardcoded Secret / API Token", "Potential hardcoded credential or secret key string detected in source code.", FindingSeverity.HIGH, "CWE-798: Hardcoded Credentials", "Extract credentials into external environment variables or secret vaults."),
-            (re.compile(r"(?i)(?:eval|exec)\s*\("),
-             "Arbitrary Code Execution via eval/exec", "Use of eval() or exec() can allow remote code execution if evaluating untrusted input.", FindingSeverity.CRITICAL, "CWE-95: Eval Injection", "Avoid dynamic code execution. Use safe parsing libraries."),
+            (re.compile(r"(?i)(?:eval|exec)\s*\(\s*(?:request|input|os\.environ|sys\.argv|data|payload|cmd|command|user)"),
+             "Arbitrary Code Execution via eval/exec", "Use of eval() or exec() on user-controlled input can allow remote code execution.", FindingSeverity.CRITICAL, "CWE-95: Eval Injection", "Avoid dynamic code execution. Use safe parsing libraries."),
             (re.compile(r"(?i)(?:cursor\.execute|db\.query|db\.execute)\s*\(\s*f['\"].*?(?:SELECT|INSERT|UPDATE|DELETE)", re.DOTALL),
              "Potential SQL Injection in Formatted Query", "SQL query constructed with unescaped string formatting rather than parameterized placeholders.", FindingSeverity.CRITICAL, "CWE-89: SQL Injection", "Use parameterized database query bindings or an ORM."),
             (re.compile(r"(?i)pickle\.loads?\s*\("),
@@ -171,13 +171,22 @@ class SemgrepSASTModule(SecurityModule):
              "Suspicious Process Memory Injection API", "Low-level Windows API invocation associated with DLL injection, process hollowing, or keylogging.", FindingSeverity.HIGH, "CWE-114: Process Injection / Memory Manipulation", "Verify authorization for dynamic memory allocation and process injection."),
         ]
 
+        # Only scan actual source code files — exclude data/config files that cause false positives
         text_extensions = {
             ".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go", ".php",
-            ".rb", ".c", ".cpp", ".h", ".json", ".yaml", ".yml", ".env",
+            ".rb", ".c", ".cpp", ".h",
             ".sh", ".bash", ".bat", ".cmd", ".ps1", ".vbs", ".hta", ".pl", ".cgi"
         }
 
-        for root, _, files in os.walk(source_path):
+        # Directories to skip entirely — avoid scanning dependencies and build artifacts
+        skip_dirs = {
+            "node_modules", ".git", "__pycache__", ".pytest_cache",
+            "venv", ".venv", "env", "dist", "build", ".next", ".nuxt"
+        }
+
+        for root, dirs, files in os.walk(source_path):
+            # Prune skip directories in-place so os.walk doesn't descend into them
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
             for file_name in files:
                 p = Path(root) / file_name
                 if p.suffix.lower() not in text_extensions:

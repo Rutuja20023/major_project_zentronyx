@@ -107,13 +107,13 @@ export const ProjectDetails: React.FC = () => {
         setSelectedScanId(latestScan.id);
         const results = await scanService.getScanResults(latestScan.id);
         setSelectedScanResults(results);
-        // Derive policy decision from severity summary
+        // Derive policy decision from severity summary — must match backend PolicyEngine exactly
         const sev = latestScan.severity_summary as Record<string, number> || {};
         const crit = sev['CRITICAL'] || 0;
         const high = sev['HIGH'] || 0;
         const med = sev['MEDIUM'] || 0;
-        if (crit > 0) setPolicyDecision('BLOCK');
-        else if (high > 3 || med > 5) setPolicyDecision('WARN');
+        if (crit > 0 || high > 3) setPolicyDecision('BLOCK');
+        else if (high > 0 || med > 5) setPolicyDecision('WARN');
         else setPolicyDecision('PASS');
       }
     } catch (err: any) {
@@ -153,8 +153,8 @@ export const ProjectDetails: React.FC = () => {
         const crit = sev['CRITICAL'] || 0;
         const high = sev['HIGH'] || 0;
         const med = sev['MEDIUM'] || 0;
-        if (crit > 0) setPolicyDecision('BLOCK');
-        else if (high > 3 || med > 5) setPolicyDecision('WARN');
+        if (crit > 0 || high > 3) setPolicyDecision('BLOCK');
+        else if (high > 0 || med > 5) setPolicyDecision('WARN');
         else setPolicyDecision('PASS');
       }
     } catch (err) {
@@ -340,10 +340,11 @@ export const ProjectDetails: React.FC = () => {
           riskScore={(() => {
             if (selectedScan && selectedScan.severity_summary) {
               const sev = selectedScan.severity_summary as Record<string, number>;
+              // Exclude INFO from risk score — matches backend RiskEngine exactly
               const raw = (sev.CRITICAL || 0) * 30 + (sev.HIGH || 0) * 15 + (sev.MEDIUM || 0) * 5 + (sev.LOW || 0) * 1;
               return Math.min(100, Math.round(raw * 100) / 100);
             }
-            return project.risk_score;
+            return project.risk_score ?? 0;
           })()}
           riskLevel={(() => {
             if (selectedScan && selectedScan.severity_summary) {
@@ -352,8 +353,8 @@ export const ProjectDetails: React.FC = () => {
               const s = Math.min(100, raw);
               return s >= 75 ? 'CRITICAL' : s >= 50 ? 'HIGH' : s >= 25 ? 'MEDIUM' : 'LOW';
             }
-            return project.risk_level;
-          })()}
+            return project.risk_level ?? 'LOW';
+          })()}}
           severitySummary={selectedScan.severity_summary}
           policyDecision={policyDecision}
           onDownloadPdf={handleDownloadPdf}
