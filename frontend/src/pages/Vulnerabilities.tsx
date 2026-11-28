@@ -101,7 +101,7 @@ export const Vulnerabilities: React.FC = () => {
   const critCount = results.filter((r) => r.severity === FindingSeverity.CRITICAL).length;
   const highCount = results.filter((r) => r.severity === FindingSeverity.HIGH).length;
   const medCount = results.filter((r) => r.severity === FindingSeverity.MEDIUM).length;
-  const lowCount = results.filter((r) => r.severity === FindingSeverity.LOW || r.severity === FindingSeverity.INFO).length;
+  const lowCount = results.filter((r) => r.severity === FindingSeverity.LOW).length;
 
   const currentRiskScore = Math.min(
     100,

@@ -362,8 +362,8 @@ export const ProjectDetails: React.FC = () => {
       ) : (
         <SecurityDashboard
           projectId={project.id}
-          riskScore={project.risk_score}
-          riskLevel={project.risk_level}
+          riskScore={project.risk_score ?? 0}
+          riskLevel={project.risk_level ?? 'LOW'}
           policyDecision="PASS"
         />
       )}

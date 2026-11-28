@@ -44,6 +44,8 @@ class ScanResultResponse(BaseModel):
     rule_id: str
     recommendation: Optional[str] = None
     raw_metadata: Optional[Dict[str, Any]] = None
+    status: str = "OPEN"
+    fingerprint: Optional[str] = None
     created_at: datetime
 
     class Config:

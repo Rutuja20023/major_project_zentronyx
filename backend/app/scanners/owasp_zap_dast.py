@@ -122,7 +122,7 @@ class OWASPZAPDASTModule(SecurityModule):
         framework = context.get("framework", "Web App")
 
         try:
-            async with httpx.AsyncClient(timeout=10.0, verify=False) as client:
+            async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.get(target_url)
                 headers = {k.lower(): v for k, v in resp.headers.items()}
 

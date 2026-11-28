@@ -205,7 +205,7 @@ class BinaryGNNClassifier:
         for p in possible_paths:
             if p.exists():
                 try:
-                    state_dict = torch.load(str(p), map_location=self.device)
+                    state_dict = torch.load(str(p), map_location=self.device, weights_only=True)
                     self.model.load_state_dict(state_dict)
                     self.model.eval()
                     logger.info(f"Loaded trained GNN weights from {p}")
