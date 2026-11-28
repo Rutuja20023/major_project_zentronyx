@@ -227,6 +227,25 @@ export const ProjectDetails: React.FC = () => {
 
   const selectedScan = scans.find((s) => s.id === selectedScanId);
 
+  const dashboardRiskScore = (() => {
+    if (selectedScan?.severity_summary) {
+      const sev = selectedScan.severity_summary as Record<string, number>;
+      const raw = (sev.CRITICAL || 0) * 30 + (sev.HIGH || 0) * 15 + (sev.MEDIUM || 0) * 5 + (sev.LOW || 0) * 1;
+      return Math.min(100, Math.round(raw * 100) / 100);
+    }
+    return project?.risk_score ?? 0;
+  })();
+
+  const dashboardRiskLevel = (() => {
+    if (selectedScan?.severity_summary) {
+      const sev = selectedScan.severity_summary as Record<string, number>;
+      const raw = (sev.CRITICAL || 0) * 30 + (sev.HIGH || 0) * 15 + (sev.MEDIUM || 0) * 5 + (sev.LOW || 0) * 1;
+      const s = Math.min(100, raw);
+      return s >= 75 ? 'CRITICAL' : s >= 50 ? 'HIGH' : s >= 25 ? 'MEDIUM' : 'LOW';
+    }
+    return project?.risk_level ?? 'LOW';
+  })();
+
   if (loading) {
     return <LoadingSpinner label="Loading project security workspace..." />;
   }
@@ -337,24 +356,8 @@ export const ProjectDetails: React.FC = () => {
         <SecurityDashboard
           projectId={project.id}
           scanId={selectedScan.id}
-          riskScore={(() => {
-            if (selectedScan && selectedScan.severity_summary) {
-              const sev = selectedScan.severity_summary as Record<string, number>;
-              // Exclude INFO from risk score — matches backend RiskEngine exactly
-              const raw = (sev.CRITICAL || 0) * 30 + (sev.HIGH || 0) * 15 + (sev.MEDIUM || 0) * 5 + (sev.LOW || 0) * 1;
-              return Math.min(100, Math.round(raw * 100) / 100);
-            }
-            return project.risk_score ?? 0;
-          })()}
-          riskLevel={(() => {
-            if (selectedScan && selectedScan.severity_summary) {
-              const sev = selectedScan.severity_summary as Record<string, number>;
-              const raw = (sev.CRITICAL || 0) * 30 + (sev.HIGH || 0) * 15 + (sev.MEDIUM || 0) * 5 + (sev.LOW || 0) * 1;
-              const s = Math.min(100, raw);
-              return s >= 75 ? 'CRITICAL' : s >= 50 ? 'HIGH' : s >= 25 ? 'MEDIUM' : 'LOW';
-            }
-            return project.risk_level ?? 'LOW';
-          })()}}
+          riskScore={dashboardRiskScore}
+          riskLevel={dashboardRiskLevel}
           severitySummary={selectedScan.severity_summary}
           policyDecision={policyDecision}
           onDownloadPdf={handleDownloadPdf}
