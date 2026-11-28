@@ -333,7 +333,7 @@ class ScanOrchestratorEngine:
         project.risk_level = level
         await db.commit()
 
-(self, scan_id: str) -> Scan:
+    async def cancel_scan(self, scan_id: str) -> Scan:
         scan = await self.scan_repo.get_by_id(scan_id)
         if not scan:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
