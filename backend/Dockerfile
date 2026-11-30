@@ -25,7 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Semgrep SAST & OSV-Scanner CLI toolchain
 RUN pip install --no-cache-dir semgrep
-RUN curl -fsSL https://github.com/google/osv-scanner/releases/download/v1.8.2/osv-scanner_1.8.2_linux_amd64.tar.gz | tar -xz -C /usr/local/bin osv-scanner || true
+RUN curl -fsSL https://github.com/google/osv-scanner/releases/download/v1.9.1/osv-scanner_linux_amd64 -o /usr/local/bin/osv-scanner && chmod +x /usr/local/bin/osv-scanner || true
 
 
 COPY --from=builder /install /usr/local
