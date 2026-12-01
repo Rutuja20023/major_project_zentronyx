@@ -15,9 +15,13 @@ def main():
         sys.exit(1)
 
     arg = sys.argv[1]
-    input_path = Path(arg)
-    
+    input_path = Path(arg).resolve()
+    allowed_base = Path.cwd().resolve()
+
     if input_path.exists():
+        if not str(input_path).startswith(str(allowed_base)):
+            print(json.dumps({"error": "Path traversal detected: access denied"}))
+            sys.exit(1)
         with open(input_path, "r", encoding="utf-8") as f:
             graph_data = json.load(f)
     else:

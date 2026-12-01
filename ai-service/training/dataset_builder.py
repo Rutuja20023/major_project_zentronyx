@@ -38,12 +38,21 @@ class MalwareDatasetBuilder:
         self.random_seed = random_seed
         random.seed(random_seed)
 
+    @staticmethod
+    def _safe_path(raw: str, must_exist: bool = False) -> Path:
+        """Resolves and validates path stays within cwd to prevent path traversal."""
+        base = Path.cwd().resolve()
+        p = Path(raw).resolve()
+        if not str(p).startswith(str(base)):
+            raise ValueError(f"Path traversal detected: {raw!r} is outside the allowed directory")
+        if must_exist and not p.exists():
+            raise FileNotFoundError(f"Dataset file not found: {raw}")
+        return p
+
     def load_from_jsonl(self, file_path: str) -> List[Dict[str, Any]]:
         """Loads graph dataset from a .jsonl file."""
         dataset = []
-        p = Path(file_path)
-        if not p.exists():
-            raise FileNotFoundError(f"Dataset file not found: {file_path}")
+        p = self._safe_path(file_path, must_exist=True)
 
         with open(p, "r", encoding="utf-8") as f:
             for line_idx, line in enumerate(f):
@@ -60,7 +69,7 @@ class MalwareDatasetBuilder:
 
     def export_to_jsonl(self, dataset: List[Dict[str, Any]], output_path: str) -> None:
         """Exports graph dataset to a .jsonl file."""
-        p = Path(output_path)
+        p = self._safe_path(output_path)
         p.parent.mkdir(parents=True, exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
             for sample in dataset:
@@ -91,19 +100,40 @@ class MalwareDatasetBuilder:
         random.shuffle(dataset)
         return dataset
 
+    @staticmethod
+    def _section_entropy_perm(section_idx: int, is_malware: bool) -> Tuple[float, float]:
+        """Returns (entropy, permission) for a section node based on malware/benign profile."""
+        if is_malware:
+            if section_idx == 0 or random.random() > 0.4:
+                entropy = random.uniform(7.3, 7.99)
+                perm = 7.0 if (section_idx == 0 or random.random() > 0.25) else 5.0
+            else:
+                entropy = random.uniform(4.0, 6.5)
+                perm = 5.0
+        else:
+            entropy = random.uniform(1.5, 6.8)
+            perm = 5.0 if section_idx == 0 else random.choice([3.0, 4.0, 5.0, 6.0])
+        return entropy, perm
+
     def _generate_single_sample(self, sample_id: str, is_malware: bool) -> Dict[str, Any]:
-        """Generates a realistic single binary Code Property Graph sample."""
+        """
+        Generates a realistic binary Code Property Graph sample matching
+        BinaryGraphBuilder's exact node/edge feature schema:
+          - Node 0: HEADER (type=1/2 for ELF/PE, overall_entropy, file_size_bytes, 5.0)
+          - SECTION nodes (type=2.0, sec_entropy, sec_size_bytes, sec_perm)
+          - IMPORT_LIB nodes (type=3.0, 1.0, len(imp), 5.0) — only for suspicious imports
+          - STRING_BLOCK node (type=4.0, 2.5, string_count, max_string_len)
+        """
         fmt = "ELF" if random.random() > 0.5 else "PE"
-        num_sections = random.randint(3, 7)
-        num_functions = random.randint(6, 20)
-        num_imports = random.randint(4, 12)
+        num_sections = random.randint(1, 6)
+        num_imports = random.randint(0, 4)
 
         nodes = []
         edges = []
 
         # Node 0: HEADER
-        header_entropy = random.uniform(3.5, 5.8) if not is_malware else random.uniform(5.5, 7.8)
-        total_size = random.randint(10240, 5242880) # 10KB to 5MB
+        header_entropy = random.uniform(7.2, 7.99) if is_malware else random.uniform(2.5, 6.8)
+        total_size = random.randint(4096, 5242880)  # 4KB to 5MB in bytes
         nodes.append({
             "id": 0,
             "type": "HEADER",
@@ -111,8 +141,8 @@ class MalwareDatasetBuilder:
             "features": [
                 1.0 if fmt == "ELF" else 2.0,
                 round(header_entropy, 2),
-                float(min(total_size // 1024, 10000)), # size in KB
-                5.0, # standard perm
+                float(total_size),
+                5.0,
                 0.0, 0.0, 0.0, 0.0
             ]
         })
@@ -125,15 +155,7 @@ class MalwareDatasetBuilder:
             sec_id = curr_id
             curr_id += 1
             section_ids.append(sec_id)
-
-            if is_malware:
-                # Malware has packed/encrypted high entropy sections and occasionally RWX (perm=7)
-                sec_entropy = random.uniform(6.9, 7.99) if s == 1 or s == 2 else random.uniform(3.5, 6.2)
-                perm = 7.0 if (s == 1 and random.random() > 0.3) else 5.0 # RWX code injection
-            else:
-                # Benign has standard code (entropy 4.0-6.0) and read/write data (entropy 2.0-4.5)
-                sec_entropy = random.uniform(2.5, 5.8)
-                perm = 5.0 if s == 0 else 3.0 # R-X (text) or RW- (data)
+            sec_entropy, perm = self._section_entropy_perm(s, is_malware)
 
             sec_size = random.randint(512, 65536)
             nodes.append({
@@ -152,82 +174,47 @@ class MalwareDatasetBuilder:
             # Edge: HEADER -> SECTION
             edges.append({"source": 0, "target": sec_id, "relation": "CONTAINS"})
 
-        # Function Nodes
-        func_ids = []
-        for fn in range(num_functions):
-            fn_id = curr_id
-            curr_id += 1
-            func_ids.append(fn_id)
+        primary_sec = section_ids[0] if section_ids else 0
 
-            fn_size = random.randint(32, 2048)
-            fn_entropy = random.uniform(3.0, 6.5) if not is_malware else random.uniform(4.5, 7.5)
-            nodes.append({
-                "id": fn_id,
-                "type": "FUNCTION",
-                "name": f"sub_{fn:04x}",
-                "features": [
-                    3.0,
-                    round(fn_entropy, 2),
-                    float(fn_size),
-                    5.0,
-                    0.0, 0.0, 0.0, 0.0
-                ]
-            })
-
-            # Link function to a section
-            parent_sec = section_ids[0] if section_ids else 0
-            edges.append({"source": parent_sec, "target": fn_id, "relation": "DEFINES"})
-
-        # Call edges between functions
-        for _ in range(len(func_ids) * 2):
-            src_fn = random.choice(func_ids)
-            dst_fn = random.choice(func_ids)
-            if src_fn != dst_fn:
-                edges.append({"source": src_fn, "target": dst_fn, "relation": "CALLS"})
-
-        # Import Nodes
+        # Suspicious Import Nodes (matching BinaryGraphBuilder: type=3.0, entropy=1.0, len, 5.0)
         import_pool = self.MALICIOUS_IMPORTS if is_malware else self.BENIGN_IMPORTS
-        chosen_imports = random.sample(import_pool, min(num_imports, len(import_pool)))
-        for imp in chosen_imports:
-            imp_id = curr_id
-            curr_id += 1
+        if num_imports > 0:
+            chosen_imports = random.sample(import_pool, min(num_imports, len(import_pool)))
+            for imp in chosen_imports:
+                imp_id = curr_id
+                curr_id += 1
 
-            is_susp = 1.0 if imp in self.MALICIOUS_IMPORTS else 0.0
-            nodes.append({
-                "id": imp_id,
-                "type": "IMPORT_LIB",
-                "name": imp,
-                "features": [
-                    4.0,
-                    1.0,
-                    float(len(imp)),
-                    is_susp * 5.0,
-                    is_susp,
-                    0.0, 0.0, 0.0
-                ]
-            })
+                nodes.append({
+                    "id": imp_id,
+                    "type": "IMPORT_LIB",
+                    "name": imp,
+                    "features": [
+                        3.0,
+                        1.0,
+                        float(len(imp)),
+                        5.0,
+                        0.0, 0.0, 0.0, 0.0
+                    ]
+                })
+                edges.append({"source": primary_sec, "target": imp_id, "relation": "IMPORTS"})
 
-            # Link random function to import
-            caller_fn = random.choice(func_ids) if func_ids else 0
-            edges.append({"source": caller_fn, "target": imp_id, "relation": "IMPORTS"})
-
-        # String Block Node
+        # String Block Node (matching BinaryGraphBuilder: type=4.0, 2.5, count, max_len)
         str_id = curr_id
         curr_id += 1
-        num_strings = random.randint(10, 80)
+        num_strings = random.randint(0, 80)
         nodes.append({
             "id": str_id,
             "type": "STRING_BLOCK",
             "name": "strings_table",
             "features": [
-                5.0,
-                round(random.uniform(2.0, 4.0), 2),
+                4.0,
+                2.5,
                 float(num_strings),
-                float(random.randint(10, 120)), # max string len
+                float(random.randint(0, 120) if num_strings > 0 else 0),
                 0.0, 0.0, 0.0, 0.0
             ]
         })
-        edges.append({"source": section_ids[0] if section_ids else 0, "target": str_id, "relation": "REFERENCES"})
+        edges.append({"source": primary_sec, "target": str_id, "relation": "REFERENCES"})
 
         label = 1 if is_malware else 0
         return {

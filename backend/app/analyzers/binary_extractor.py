@@ -18,16 +18,25 @@ class BinaryFeatureExtractor:
     """
 
     @staticmethod
-    def is_eligible_binary(file_path: Path) -> Tuple[bool, str]:
+    def _safe_resolve(file_path: Path, base: Path) -> Path:
+        """Resolves path and ensures it stays within the allowed base to prevent path traversal."""
+        resolved = file_path.resolve()
+        if not str(resolved).startswith(str(base.resolve())):
+            raise ValueError(f"Path traversal detected: {file_path!r} is outside the allowed directory")
+        return resolved
+
+    @staticmethod
+    def is_eligible_binary(file_path: Path, base: Optional[Path] = None) -> Tuple[bool, str]:
         """Checks if file is a supported ELF or PE binary via magic byte inspection."""
-        if not file_path.exists() or file_path.stat().st_size == 0:
+        safe_path = BinaryFeatureExtractor._safe_resolve(file_path, base or Path.cwd())
+        if not safe_path.exists() or safe_path.stat().st_size == 0:
             return False, "UNKNOWN"
 
-        if file_path.stat().st_size > MAX_BINARY_FILE_SIZE:
+        if safe_path.stat().st_size > MAX_BINARY_FILE_SIZE:
             return False, "EXCEEDS_SIZE_LIMIT"
 
         try:
-            with open(file_path, "rb") as f:
+            with open(safe_path, "rb") as f:
                 header = f.read(16)
 
             if header.startswith(b"\x7fELF"):
@@ -39,11 +48,11 @@ class BinaryFeatureExtractor:
 
             # Check binary extensions for samples with non-standard/packed headers
             binary_exts = {".exe", ".dll", ".bin", ".sys", ".scr", ".com", ".elf", ".so", ".dylib", ".out"}
-            if file_path.suffix.lower() in binary_exts:
+            if safe_path.suffix.lower() in binary_exts:
                 if b"\x00" in header:
-                    return True, "PE" if file_path.suffix.lower() in {".exe", ".dll", ".sys", ".scr", ".com"} else "ELF"
+                    return True, "PE" if safe_path.suffix.lower() in {".exe", ".dll", ".sys", ".scr", ".com"} else "ELF"
         except Exception as e:
-            logger.error(f"Error reading magic bytes from {file_path}: {str(e)}")
+            logger.error(f"Error reading magic bytes from {safe_path}: {str(e)}")
 
         return False, "UNSUPPORTED"
 
@@ -63,13 +72,14 @@ class BinaryFeatureExtractor:
         return round(entropy, 4)
 
     @classmethod
-    def extract_features(cls, file_path: Path) -> Dict[str, Any]:
+    def extract_features(cls, file_path: Path, base: Optional[Path] = None) -> Dict[str, Any]:
         """Extracts complete static feature payload from eligible binary."""
-        eligible, fmt = cls.is_eligible_binary(file_path)
+        eligible, fmt = cls.is_eligible_binary(file_path, base)
         if not eligible:
             raise ValueError(f"File {file_path.name} is not an eligible binary ({fmt}).")
 
-        file_bytes = file_path.read_bytes()
+        safe_path = cls._safe_resolve(file_path, base or Path.cwd())
+        file_bytes = safe_path.read_bytes()
         file_size = len(file_bytes)
         sha256_hash = hashlib.sha256(file_bytes).hexdigest()
 

@@ -69,8 +69,8 @@ class OWASPZAPDASTModule(SecurityModule):
         return url
 
     async def validate(self, context: Dict[str, Any]) -> bool:
-        framework = context.get("framework", "None")
-        return framework != "None" or True
+        framework = context.get("framework") or ""
+        return bool(framework) or True
 
     async def prepare(self, context: Dict[str, Any]) -> bool:
         return True

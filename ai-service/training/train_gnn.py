@@ -36,6 +36,13 @@ from training.dataset_builder import MalwareDatasetBuilder
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("zentronyx.train_gnn")
 
+# Seed at import time so any module-level tensor ops are reproducible
+_DEFAULT_SEED = 42
+random.seed(_DEFAULT_SEED)
+np.random.seed(_DEFAULT_SEED)
+torch.manual_seed(_DEFAULT_SEED)
+torch.cuda.manual_seed_all(_DEFAULT_SEED)
+
 
 def prepare_graph_tensors(sample: Dict[str, Any], in_features: int = 8, device: torch.device = torch.device("cpu")) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Converts a graph dict into PyTorch tensors (x, norm_adj, y)."""
@@ -63,17 +70,29 @@ def prepare_graph_tensors(sample: Dict[str, Any], in_features: int = 8, device: 
     return x, norm_adj, y
 
 
+def set_global_seeds(seed: int = 42) -> None:
+    """Seeds all RNGs for full reproducibility across CPU and CUDA."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
 def train_and_evaluate_gnn(
     num_samples: int = 300,
     epochs: int = 25,
     lr: float = 0.005,
     hidden_dim: int = 64,
     dropout: float = 0.2,
-    batch_size: int = 16
+    batch_size: int = 16,
+    seed: int = 42
 ) -> Dict[str, Any]:
     """
     Fast and robust end-to-end GNN training and evaluation pipeline with pre-cached tensors.
     """
+    set_global_seeds(seed)
     print("=" * 70, flush=True)
     print("[*] Starting Zentronyx Deep GNN Malware Model Training Pipeline", flush=True)
     print("=" * 70, flush=True)
@@ -141,9 +160,9 @@ def train_and_evaluate_gnn(
         avg_train_loss = train_loss / len(train_tensors)
 
         # Validation Phase
-        model.eval()
         val_correct = 0
         val_loss = 0.0
+        model.eval()
         with torch.no_grad():
             for x, norm_adj, y in val_tensors:
                 logits, _ = model(x, norm_adj)

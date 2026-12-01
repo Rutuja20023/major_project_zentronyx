@@ -48,9 +48,12 @@ class BinaryAnalysisModule(SecurityModule):
         for root, _, files in os.walk(source_path):
             for file_name in files:
                 p = Path(root) / file_name
-                eligible, fmt = BinaryFeatureExtractor.is_eligible_binary(p)
-                if eligible:
-                    eligible_binaries.append(p)
+                try:
+                    eligible, fmt = BinaryFeatureExtractor.is_eligible_binary(p, base=source_path)
+                    if eligible:
+                        eligible_binaries.append(p)
+                except ValueError:
+                    pass
 
         if not eligible_binaries:
             logger.info("No eligible PE/ELF binaries found in workspace.")
@@ -59,7 +62,7 @@ class BinaryAnalysisModule(SecurityModule):
         for bin_file in eligible_binaries[:5]:
             try:
                 rel_path = str(bin_file.relative_to(source_path))
-                features = BinaryFeatureExtractor.extract_features(bin_file)
+                features = BinaryFeatureExtractor.extract_features(bin_file, base=source_path)
                 fmt = features.get("format", "ELF")
                 sections = features.get("sections", [])
 

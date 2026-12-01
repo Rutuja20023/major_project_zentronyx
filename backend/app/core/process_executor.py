@@ -80,10 +80,12 @@ class ProcessExecutor:
             )
         except subprocess.TimeoutExpired as te:
             logger.warning(f"Process execution timed out after {timeout_seconds}s: {cmd[0]}")
+            stdout_str = te.stdout.decode("utf-8", errors="replace") if isinstance(te.stdout, bytes) else (te.stdout or "")
+            stderr_str = te.stderr.decode("utf-8", errors="replace") if isinstance(te.stderr, bytes) else (te.stderr or "Process timed out.")
             return ProcessExecutionResult(
                 exit_code=-1,
-                stdout=te.stdout or "" if isinstance(te.stdout, str) else "",
-                stderr=te.stderr or "" if isinstance(te.stderr, str) else "Process timed out.",
+                stdout=stdout_str,
+                stderr=stderr_str,
                 timed_out=True
             )
         except Exception as e:

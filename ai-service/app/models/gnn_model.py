@@ -115,13 +115,13 @@ class MalwareGNN(nn.Module):
 
         # Graph Convolutional Layers
         self.conv1 = GraphConvLayer(in_features, hidden_dim)
-        self.bn1 = nn.BatchNorm1d(hidden_dim)
+        self.bn1 = nn.LayerNorm(hidden_dim)
 
         self.conv2 = GraphConvLayer(hidden_dim, hidden_dim)
-        self.bn2 = nn.BatchNorm1d(hidden_dim)
+        self.bn2 = nn.LayerNorm(hidden_dim)
 
         self.conv3 = GraphConvLayer(hidden_dim, hidden_dim)
-        self.bn3 = nn.BatchNorm1d(hidden_dim)
+        self.bn3 = nn.LayerNorm(hidden_dim)
 
         # Classification MLP
         self.fc1 = nn.Linear(hidden_dim * 2, 64)
@@ -258,7 +258,6 @@ class BinaryGNNClassifier:
         norm_adj = compute_normalized_adj(num_nodes, edges, self.device)
 
         # 3. Model Forward Pass
-        self.model.eval()
         with torch.no_grad():
             logits, graph_embed = self.model(x_tensor, norm_adj)
             probs = F.softmax(logits, dim=1).cpu().numpy()[0]

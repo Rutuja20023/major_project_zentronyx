@@ -176,11 +176,9 @@ class ScanOrchestratorEngine:
                 results = await scan_repo.get_scan_results(scan_id)
                 total_findings = len(results)
 
-                severity_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
-                for r in results:
-                    sev = r.severity.upper() if isinstance(r.severity, str) else r.severity.value
-                    if sev in severity_counts:
-                        severity_counts[sev] += 1
+                from app.core.risk_engine import RiskEngine
+                severity_counts = RiskEngine.summarize_findings(results, active_only=False)
+                malware_prob, dast_crit, _ = RiskEngine.extract_risk_signals(results, active_only=False)
 
                 # Risk score only uses actionable findings — exclude INFO
                 risk_severity_counts = {k: v for k, v in severity_counts.items() if k != "INFO"}
@@ -200,8 +198,10 @@ class ScanOrchestratorEngine:
                         findings_count=total_findings
                     )
 
-                # Update Project Risk Score (exclude INFO from risk calculation)
-                await self._update_project_risk_with_db(bg_db, project_id, risk_severity_counts)
+                # Update Project Risk Score (exclude INFO from risk calculation, include GNN/DAST signals)
+                await self._update_project_risk_with_db(
+                    bg_db, project_id, risk_severity_counts, malware_prob, dast_crit
+                )
 
                 logger.info(f"Scan {scan_id} finished with status {final_status.value}. Total findings: {total_findings}")
 
@@ -321,14 +321,23 @@ class ScanOrchestratorEngine:
             except Exception:
                 pass
 
-    async def _update_project_risk_with_db(self, db: AsyncSession, project_id: str, severity_counts: Dict[str, int]):
+    async def _update_project_risk_with_db(
+        self,
+        db: AsyncSession,
+        project_id: str,
+        severity_counts: Dict[str, int],
+        malware_probability: float = 0.0,
+        dast_critical_count: int = 0
+    ):
         project_repo = ProjectRepository(db)
         project = await project_repo.get_by_id(project_id)
         if not project:
             return
 
         from app.core.risk_engine import RiskEngine
-        score, level, _ = RiskEngine.calculate_risk_score(severity_counts)
+        score, level, _ = RiskEngine.calculate_risk_score(
+            severity_counts, malware_probability, dast_critical_count
+        )
         project.risk_score = score
         project.risk_level = level
         await db.commit()
@@ -355,13 +364,3 @@ class ScanOrchestratorEngine:
         )
         return updated_scan
 
-    async def _update_project_risk(self, project_id: str, severity_counts: Dict[str, int]):
-        project = await self.project_repo.get_by_id(project_id)
-        if not project:
-            return
-
-        from app.core.risk_engine import RiskEngine
-        score, level, _ = RiskEngine.calculate_risk_score(severity_counts)
-        project.risk_score = score
-        project.risk_level = level
-        await self.db.commit()

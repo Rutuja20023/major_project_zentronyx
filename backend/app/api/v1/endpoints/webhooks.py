@@ -21,7 +21,7 @@ def verify_github_signature(raw_body: bytes, signature_header: str, secret: str)
     """Validates GitHub HMAC SHA-256 signature to prevent unauthorized webhook spoofing."""
     if not signature_header or not signature_header.startswith("sha256="):
         return False
-    expected_sig = signature_header.split("=")[1]
+    expected_sig = signature_header.split("=", 1)[1]
     computed_sig = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected_sig, computed_sig)
 
